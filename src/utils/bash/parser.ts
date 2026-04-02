@@ -1,4 +1,4 @@
-import { feature } from '../../stubs/bun-bundle.js'
+import { feature } from '../../../stubs/bun-bundle.js'
 import { logEvent } from '../../services/analytics/index.js'
 import { logForDebugging } from '../debug.js'
 import {

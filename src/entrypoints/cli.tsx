@@ -1,4 +1,4 @@
-import { feature } from '../stubs/bun-bundle.js';
+import { feature } from '../../stubs/bun-bundle.js';
 
 // Bugfix for corepack auto-pinning, which adds yarnpkg to peoples' package.jsons
 // eslint-disable-next-line custom-rules/no-top-level-side-effects

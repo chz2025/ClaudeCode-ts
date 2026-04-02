@@ -1,4 +1,4 @@
-import { feature } from '../../stubs/bun-bundle.js'
+import { feature } from '../../../stubs/bun-bundle.js'
 import { APIError } from '@anthropic-ai/sdk'
 import type {
   BetaStopReason,

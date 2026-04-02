@@ -1,4 +1,4 @@
-import { feature } from '../../stubs/bun-bundle.js'
+import { feature } from '../../../stubs/bun-bundle.js'
 import { z } from 'zod/v4'
 import {
   getAllowedChannels,

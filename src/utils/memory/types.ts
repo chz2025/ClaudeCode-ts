@@ -1,4 +1,4 @@
-import { feature } from '../../stubs/bun-bundle.js'
+import { feature } from '../../../stubs/bun-bundle.js'
 
 export const MEMORY_TYPE_VALUES = [
   'User',

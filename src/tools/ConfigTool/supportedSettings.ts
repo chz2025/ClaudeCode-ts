@@ -1,4 +1,4 @@
-import { feature } from '../../stubs/bun-bundle.js'
+import { feature } from '../../../stubs/bun-bundle.js'
 import { getRemoteControlAtStartup } from '../../utils/config.js'
 import {
   EDITOR_MODES,

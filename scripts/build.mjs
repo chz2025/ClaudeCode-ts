@@ -28,6 +28,7 @@ const ROOT = join(__dirname, '..')
 const VERSION = '2.1.88'
 const BUILD = join(ROOT, 'build-src')
 const ENTRY = join(BUILD, 'entry.ts')
+const BUILD_TSCONFIG = join(BUILD, 'tsconfig.json')
 
 // ── Helpers ────────────────────────────────────────────────────────────────
 
@@ -56,6 +57,22 @@ async function ensureEsbuild() {
 await rm(BUILD, { recursive: true, force: true })
 await mkdir(BUILD, { recursive: true })
 await cp(join(ROOT, 'src'), join(BUILD, 'src'), { recursive: true })
+if (await exists(join(ROOT, 'stubs'))) {
+  await cp(join(ROOT, 'stubs'), join(BUILD, 'stubs'), { recursive: true })
+}
+await writeFile(BUILD_TSCONFIG, JSON.stringify({
+  compilerOptions: {
+    target: 'ES2022',
+    module: 'ESNext',
+    moduleResolution: 'bundler',
+    jsx: 'react-jsx',
+    baseUrl: '.',
+    paths: {
+      'src/*': ['src/*'],
+      'bun:bundle': ['stubs/bun-bundle.js'],
+    },
+  },
+}, null, 2))
 console.log('✅ Phase 1: Copied src/ → build-src/')
 
 // ══════════════════════════════════════════════════════════════════════════════
@@ -104,8 +121,8 @@ for await (const file of walk(join(BUILD, 'src'))) {
   }
 
   // 2d. Remove type-only import of global.d.ts
-  if (src.includes("import '../global.d.ts'") || src.includes("import './global.d.ts'")) {
-    src = src.replace(/import\s*['"][.\/]*global\.d\.ts['"];?\n?/g, '')
+  if (src.includes('global.d.ts')) {
+    src = src.replace(/import\s*['"][^'"]*global\.d\.ts['"];?\n?/g, '')
     changed = true
   }
 
@@ -120,8 +137,7 @@ console.log(`✅ Phase 2: Transformed ${transformCount} files`)
 // PHASE 3: Create entry wrapper
 // ══════════════════════════════════════════════════════════════════════════════
 
-await writeFile(ENTRY, `#!/usr/bin/env node
-// Claude Code v${VERSION} — built from source
+await writeFile(ENTRY, `// Claude Code v${VERSION} — built from source
 // Copyright (c) Anthropic PBC. All rights reserved.
 import './src/entrypoints/cli.tsx'
 `, 'utf8')
@@ -141,6 +157,31 @@ const OUT_FILE = join(OUT_DIR, 'cli.js')
 const MAX_ROUNDS = 5
 let succeeded = false
 
+function buildStubContents(mod) {
+  if (mod.endsWith('bun-bundle.js')) {
+    return `// Auto-generated bun:bundle stub\nexport function feature() { return false }\n`
+  }
+
+  const base = mod.split('/').pop() || 'stub.js'
+  const safeName = base.replace(/\.[tj]sx?$/, '').replace(/[^a-zA-Z0-9_$]/g, '_') || 'stub'
+  return `// Auto-generated stub\nconst ${safeName} = () => {}\nexport default ${safeName}\nexport { ${safeName} }\n`
+}
+
+function resolveImporterPath(importer) {
+  const normalized = importer.replace(/\\/g, '/')
+
+  if (normalized.startsWith('build-src/')) {
+    return join(ROOT, normalized)
+  }
+  if (normalized.startsWith('src/')) {
+    return join(BUILD, normalized)
+  }
+  if (normalized.startsWith('stubs/')) {
+    return join(BUILD, normalized)
+  }
+  return join(BUILD, normalized)
+}
+
 for (let round = 1; round <= MAX_ROUNDS; round++) {
   console.log(`\n🔨 Phase 4 round ${round}/${MAX_ROUNDS}: Bundling...`)
 
@@ -154,9 +195,12 @@ for (let round = 1; round <= MAX_ROUNDS; round++) {
       '--target=node18',
       '--format=esm',
       `--outfile="${OUT_FILE}"`,
+      `--tsconfig="${BUILD_TSCONFIG}"`,
       `--banner:js=$'#!/usr/bin/env node\\n// Claude Code v${VERSION} (built from source)\\n// Copyright (c) Anthropic PBC. All rights reserved.\\n'`,
       '--packages=external',
       '--external:bun:*',
+      '--loader:.md=text',
+      '--loader:.txt=text',
       '--allow-overwrite',
       '--log-level=error',
       '--log-limit=0',
@@ -173,14 +217,28 @@ for (let round = 1; round <= MAX_ROUNDS; round++) {
   }
 
   // Parse missing modules
-  const missingRe = /Could not resolve "([^"]+)"/g
-  const missing = new Set()
-  let m
-  while ((m = missingRe.exec(esbuildOutput)) !== null) {
-    const mod = m[1]
-    if (!mod.startsWith('node:') && !mod.startsWith('bun:') && !mod.startsWith('/')) {
-      missing.add(mod)
+  const missing = new Map()
+  const lines = esbuildOutput.split('\n')
+  for (let i = 0; i < lines.length; i++) {
+    const missingMatch = lines[i].match(/Could not resolve "([^"]+)"/)
+    if (!missingMatch) continue
+
+    const mod = missingMatch[1]
+    if (mod.startsWith('node:') || mod.startsWith('bun:') || mod.startsWith('/')) {
+      continue
     }
+
+    let importer = null
+    for (let j = i + 1; j < Math.min(i + 5, lines.length); j++) {
+      const importerMatch = lines[j].match(/^\s+([^\s].*?):\d+:\d+:/)
+      if (importerMatch) {
+        importer = importerMatch[1]
+        break
+      }
+    }
+
+    const key = `${importer ?? ''}:::${mod}`
+    missing.set(key, { importer, mod })
   }
 
   if (missing.size === 0) {
@@ -195,31 +253,42 @@ for (let round = 1; round <= MAX_ROUNDS; round++) {
 
   // Create stubs
   let stubCount = 0
-  for (const mod of missing) {
-    // Resolve relative path from the file that imports it — but since we
-    // don't have that info easily, create stubs at multiple likely locations
-    const cleanMod = mod.replace(/^\.\//, '')
+  for (const { importer, mod } of missing.values()) {
+    let targets = []
+
+    if (mod.startsWith('./') || mod.startsWith('../')) {
+      if (importer) {
+        const importerPath = resolveImporterPath(importer)
+        targets = [join(dirname(importerPath), mod)]
+      } else {
+        const cleanMod = mod.replace(/^\.\//, '').replace(/^(\.\.\/)+/, '')
+        targets = [join(BUILD, 'src', cleanMod)]
+      }
+    } else if (mod.startsWith('src/')) {
+      targets = [join(BUILD, mod)]
+    } else {
+      const cleanMod = mod.replace(/^\.\//, '').replace(/^(\.\.\/)+/, '')
+      targets = [join(BUILD, 'src', cleanMod), join(BUILD, cleanMod)]
+    }
 
     // Text assets → empty file
-    if (/\.(txt|md|json)$/.test(cleanMod)) {
-      const p = join(BUILD, 'src', cleanMod)
-      await mkdir(dirname(p), { recursive: true }).catch(() => {})
-      if (!await exists(p)) {
-        await writeFile(p, cleanMod.endsWith('.json') ? '{}' : '', 'utf8')
-        stubCount++
+    if (/\.(txt|md|json)$/.test(mod)) {
+      for (const p of targets) {
+        await mkdir(dirname(p), { recursive: true }).catch(() => {})
+        if (!await exists(p)) {
+          await writeFile(p, mod.endsWith('.json') ? '{}' : '', 'utf8')
+          stubCount++
+        }
       }
       continue
     }
 
     // JS/TS modules → export empty
-    if (/\.[tj]sx?$/.test(cleanMod)) {
-      for (const base of [join(BUILD, 'src'), join(BUILD, 'src', 'src')]) {
-        const p = join(base, cleanMod)
+    if (/\.[tj]sx?$/.test(mod)) {
+      for (const p of targets) {
         await mkdir(dirname(p), { recursive: true }).catch(() => {})
         if (!await exists(p)) {
-          const name = cleanMod.split('/').pop().replace(/\.[tj]sx?$/, '')
-          const safeName = name.replace(/[^a-zA-Z0-9_$]/g, '_') || 'stub'
-          await writeFile(p, `// Auto-generated stub\nexport default function ${safeName}() {}\nexport const ${safeName} = () => {}\n`, 'utf8')
+          await writeFile(p, buildStubContents(mod), 'utf8')
           stubCount++
         }
       }

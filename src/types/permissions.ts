@@ -6,7 +6,7 @@
  * to avoid circular dependencies.
  */
 
-import { feature } from '../stubs/bun-bundle.js'
+import { feature } from '../../stubs/bun-bundle.js'
 import type { ContentBlockParam } from '@anthropic-ai/sdk/resources/messages.mjs'
 
 // ============================================================================

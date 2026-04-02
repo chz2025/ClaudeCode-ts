@@ -1,4 +1,4 @@
-import { feature } from '../../stubs/bun-bundle.js'
+import { feature } from '../../../stubs/bun-bundle.js'
 import type { ToolResultBlockParam } from '@anthropic-ai/sdk/resources/index.mjs'
 import uniqBy from 'lodash-es/uniqBy.js'
 import { dirname } from 'path'
@@ -1103,10 +1103,6 @@ async function executeRemoteSkill(
     newMessages: tagMessagesWithToolUseID(
       [createUserMessage({ content: finalContent, isMeta: true })],
       toolUseID,
-    ),
-  }
-}
-,
     ),
   }
 }

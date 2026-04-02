@@ -1,4 +1,4 @@
-import { feature } from '../stubs/bun-bundle.js'
+import { feature } from '../../stubs/bun-bundle.js'
 import chalk from 'chalk'
 import { spawnSync } from 'child_process'
 import {

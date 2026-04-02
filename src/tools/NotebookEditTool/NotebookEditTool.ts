@@ -1,4 +1,4 @@
-import { feature } from '../../stubs/bun-bundle.js'
+import { feature } from '../../../stubs/bun-bundle.js'
 import { extname, isAbsolute, resolve } from 'path'
 import {
   fileHistoryEnabled,

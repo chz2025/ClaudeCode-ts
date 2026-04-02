@@ -3,7 +3,7 @@
  * Populated from useCanUseTool.ts, read from RecentDenialsTab.tsx in /permissions.
  */
 
-import { feature } from '../stubs/bun-bundle.js'
+import { feature } from '../../stubs/bun-bundle.js'
 
 export type AutoModeDenial = {
   toolName: string

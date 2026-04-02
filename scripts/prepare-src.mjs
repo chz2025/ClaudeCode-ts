@@ -37,16 +37,23 @@ function patchFile(filePath) {
   let src = fs.readFileSync(filePath, 'utf8')
   let changed = false
 
-  // 1. Replace `import { feature } from 'bun:bundle'` / `"bun:bundle"`
-  if (src.includes("from 'bun:bundle'") || src.includes('from "bun:bundle"')) {
-    src = src.replace(/import\s*\{\s*feature\s*\}\s*from\s*['"]bun:bundle['"]/g,
-      "import { feature } from '../stubs/bun-bundle.js'")
-    // Fix relative depth based on file location
-    const rel = path.relative(SRC, path.dirname(filePath))
-    const depth = rel ? '../'.repeat(rel.split('/').length) : ''
-    if (depth) {
-      src = src.replace("from '../stubs/bun-bundle.js'", `from '${depth}stubs/bun-bundle.js'`)
-    }
+  // 1. Normalize feature() imports to the repo stub file.
+  if (
+    src.includes("from 'bun:bundle'") ||
+    src.includes('from "bun:bundle"') ||
+    src.includes('stubs/bun-bundle.js')
+  ) {
+    const stubImport = path
+      .relative(path.dirname(filePath), path.join(ROOT, 'stubs', 'bun-bundle.js'))
+      .replace(/\\/g, '/')
+    src = src.replace(
+      /import\s*\{\s*feature\s*\}\s*from\s*['"]bun:bundle['"]/g,
+      `import { feature } from '${stubImport}'`,
+    )
+    src = src.replace(
+      /import\s*\{\s*feature\s*\}\s*from\s*['"](?:\.\.\/)+stubs\/bun-bundle\.js['"]/g,
+      `import { feature } from '${stubImport}'`,
+    )
     changed = true
   }
 

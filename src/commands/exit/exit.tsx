@@ -1,4 +1,4 @@
-import { feature } from '../../stubs/bun-bundle.js';
+import { feature } from '../../../stubs/bun-bundle.js';
 import { spawnSync } from 'child_process';
 import sample from 'lodash-es/sample.js';
 import * as React from 'react';

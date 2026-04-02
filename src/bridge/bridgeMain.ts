@@ -1,4 +1,4 @@
-import { feature } from '../stubs/bun-bundle.js'
+import { feature } from '../../stubs/bun-bundle.js'
 import { randomUUID } from 'crypto'
 import { hostname, tmpdir } from 'os'
 import { basename, join, resolve } from 'path'
